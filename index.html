@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#183c38">
+<title>책 한 걸음</title>
+<link rel="stylesheet" href="style.css">
+<script src="book.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top"><a href="./" class="brand">책 한 걸음</a><button id="open-parent" class="quiet">부모 설정</button></header>
+<main>
+  <section id="cover" class="cover">
+    <div class="night" aria-hidden="true"><i></i><b>✦</b><span>✧</span></div>
+    <div><p class="label">오늘의 책</p><h1 id="title"></h1><p id="intro"></p></div>
+  </section>
+  <section class="card" aria-label="독서 진행">
+    <div class="row"><strong id="page-label"></strong><span id="paragraph-label"></span></div>
+    <progress id="progress"></progress>
+    <p id="page-title" class="label"></p>
+    <article id="paragraph"></article>
+    <div id="indicators" aria-label="문단 진행"></div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="read" class="primary">🎙 읽기 시작</button>
+    <button id="pause" class="quiet" hidden>잠깐 쉬기</button>
+    <button id="restart-paragraph" class="quiet" hidden>문단 처음부터</button>
+    <small id="voice-note">읽기 버튼을 누르고 표시된 문단을 처음부터 소리 내어 읽어요.</small>
+  </section>
+  <section id="finish" class="card" hidden>
+    <h2>한 권을 다 읽었어요!</h2>
+    <p id="reward-info"></p>
+    <button class="primary" id="reward">보상 시간 시작</button>
+    <strong id="timer" role="timer"></strong>
+    <small>이 버전은 보상 시간만 표시해요. 다른 앱의 제한은 보호자가 스크린 타임에서 관리해요.</small>
+  </section>
+</main>
+<dialog id="parent">
+<form id="parent-form">
+  <div class="row"><h2>부모 설정</h2><button type="button" id="close-parent" class="quiet">닫기</button></div>
+  <p>기본 동화로 바로 시작할 수 있어요. 종이책을 등록하려면 페이지 사진을 추가해 주세요.</p>
+  <label for="photos">책 페이지 사진 <small>찍은 사진을 한 장씩 또는 여러 장 선택</small></label>
+  <input id="photos" type="file" accept="image/*" multiple>
+  <p id="ocr-status" role="status"></p>
+  <label for="book-title">책 제목</label>
+  <input id="book-title" maxlength="70" value="우리 집 책">
+  <div id="edit-pages"></div>
+  <button type="button" id="add-page" class="quiet">직접 입력할 페이지 추가</button>
+  <label for="minutes">보상 시간 (분)</label>
+  <input id="minutes" type="number" min="1" max="120" required>
+  <p class="hint">새 책을 적용하거나 기본 동화로 돌아가면 독서 진행이 초기화돼요. 음성인식은 브라우저에 따라 음성을 인식 서비스로 보낼 수 있어요. 앱 자체는 녹음 파일을 저장하지 않아요.</p>
+  <div class="actions"><button id="save" class="primary">저장</button><button type="button" id="builtin" class="quiet">기본 동화로 돌아가기</button></div>
+  <p id="parent-status" role="status"></p>
+</form>
+</dialog>
+</body>
+</html>
