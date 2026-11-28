@@ -1,6 +1,8 @@
 'use strict';
 
 const byId = (id) => document.getElementById(id);
+const STICKER_MS = 15 * 60_000;
+const STICKERS_PER_GIFT = 10;
 const STORAGE_KEY = 'book-step-v1';
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const parentDialog = byId('parent');
@@ -19,6 +21,10 @@ let book = restored.book || DEFAULT_BOOK;
 let minutes = restored.minutes || 20;
 let cursor = restored.cursor || 0;
 let rewardEnd = restored.rewardEnd || 0;
+let stickers = restored.stickers || 0;
+let completedReadingMs = restored.completedReadingMs || 0;
+let currentBookMs = restored.currentBookMs || 0;
+let currentParagraphMs = 0;
 let customBook = Boolean(restored.book);
 let reading = [];
 let session = null;
@@ -29,7 +35,8 @@ let importing = false;
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      book: customBook ? book : null, minutes, cursor, rewardEnd
+      book: customBook ? book : null, minutes, cursor, rewardEnd,
+      stickers, completedReadingMs, currentBookMs
     }));
   } catch {
     storageUnavailable = true;
@@ -64,6 +71,8 @@ function render(message = '') {
   byId('read').hidden = complete;
   byId('read').disabled = Boolean(session) || !SpeechRecognition;
   byId('pause').hidden = !session;
+  byId('finish-speaking').hidden = !session;
+  byId('finish-speaking').disabled = false;
   byId('restart-paragraph').hidden = complete || Boolean(session) || !heard;
   byId('voice-note').hidden = complete;
   byId('finish').hidden = !complete;
@@ -72,33 +81,58 @@ function render(message = '') {
     ? '이 브라우저에서는 창을 닫으면 진행이 저장되지 않을 수 있어요.'
     : current && !SpeechRecognition ? '이 브라우저에서는 음성인식을 사용할 수 없어요. Safari 또는 Chrome으로 열어 주세요.' : '');
   renderTimer();
+  renderStickers();
 }
 
 function normalize(text) {
   return [...text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')];
 }
 
-// Ordered character coverage allows spacing and minor recognition errors.
+// Compare in reading order and tolerate small recognition errors at either end.
 function coversParagraph(expected, spoken) {
   const target = normalize(expected);
   const actual = normalize(spoken);
-  if (!target.length || actual.length < Math.ceil(target.length * 0.82)
+  if (!target.length || actual.length < Math.ceil(target.length * 0.80)
       || actual.length > target.length * 1.65 + 5) return false;
-  const row = new Uint32Array(actual.length + 1);
-  for (const char of target) {
-    let diagonal = 0;
-    for (let i = 1; i <= actual.length; i += 1) {
-      const above = row[i];
-      row[i] = char === actual[i - 1] ? diagonal + 1 : Math.max(above, row[i - 1]);
-      diagonal = above;
+  const coverage = (reference, transcript) => {
+    const row = new Uint32Array(transcript.length + 1);
+    for (const char of reference) {
+      let diagonal = 0;
+      for (let i = 1; i <= transcript.length; i += 1) {
+        const above = row[i];
+        row[i] = char === transcript[i - 1] ? diagonal + 1 : Math.max(above, row[i - 1]);
+        diagonal = above;
+      }
     }
+    return row[transcript.length] / reference.length;
+  };
+  if (target.length < 10) return coverage(target, actual) === 1;
+  const edge = Math.min(18, Math.floor(target.length / 3));
+  return coverage(target, actual) >= 0.82 &&
+    coverage(target.slice(0, edge), actual.slice(0, edge + 6)) >= 0.66 &&
+    coverage(target.slice(-edge), actual.slice(-edge - 6)) >= 0.66;
+}
+
+function advanceReading() {
+  const oldPage = reading[cursor].pageIndex;
+  cursor += 1;
+  currentBookMs += currentParagraphMs;
+  currentParagraphMs = 0;
+  let earned = 0;
+  if (cursor === reading.length) {
+    completedReadingMs += currentBookMs;
+    currentBookMs = 0;
+    earned = Math.floor(completedReadingMs / STICKER_MS);
+    stickers += earned;
+    completedReadingMs %= STICKER_MS;
   }
-  const coverage = row[actual.length] / target.length;
-  const tailLength = Math.min(12, target.length);
-  const tail = target.slice(-tailLength).join('');
-  const ending = actual.slice(-(tailLength + 8)).join('');
-  return coverage >= 0.87 && (tailLength < 6
-    ? coverage === 1 : ending.includes(tail.slice(0, 5)) || ending.includes(tail.slice(-5)));
+  heard = '';
+  stopReading();
+  save();
+  const next = reading[cursor];
+  render(!next ? (earned ? `책을 다 읽고 스티커 ${earned}장을 받았어요!` : '책 읽기 성공!') : next.pageIndex !== oldPage
+    ? '한 쪽을 다 읽었어요! 읽기 버튼을 눌러 다음 쪽으로 가요.'
+    : '잘 읽었어요! 읽기 버튼을 눌러 다음 문단으로 가요.');
 }
 
 function stopReading() {
@@ -112,30 +146,50 @@ function startReading() {
   const recognition = new SpeechRecognition();
   recognition.lang = 'ko-KR';
   recognition.continuous = true;
-  recognition.interimResults = false;
+  recognition.interimResults = true;
   recognition.maxAlternatives = 1;
   session = recognition;
   const target = reading[cursor].text;
+  let interim = '';
+  let submitted = false;
+  let listeningSince = null;
+  let lastTranscriptAt = null;
+  const recordListeningTime = () => {
+    if (listeningSince === null || lastTranscriptAt === null) return;
+    currentParagraphMs += Math.max(0, lastTranscriptAt - listeningSince);
+    listeningSince = null;
+  };
+  recognition.onstart = () => {
+    if (session === recognition) listeningSince = performance.now();
+  };
   recognition.onresult = (event) => {
     if (session !== recognition) return;
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      if (event.results[i].isFinal) heard += ' ' + event.results[i][0].transcript;
+    interim = '';
+    for (let i = 0; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      if (!result.isFinal) interim += ' ' + result[0].transcript;
+      else if (i >= event.resultIndex) heard += ' ' + result[0].transcript;
     }
-    if (coversParagraph(target, heard)) {
-      cursor += 1;
-      heard = '';
-      stopReading();
-      save();
-      render(cursor === reading.length ? '책 읽기 성공!' : '잘 읽었어요! 읽기 버튼을 눌러 다음 문단으로 가요.');
+    if (event.resultIndex < event.results.length) lastTranscriptAt = performance.now();
+    if (coversParagraph(target, heard) || (submitted && coversParagraph(target, heard + interim))) {
+      recordListeningTime();
+      advanceReading();
       return;
     }
-    if (normalize(heard).length > normalize(target).length * 1.65 + 5) {
-      heard = '';
-      stopReading();
-      render('이 문단을 한 번 더 처음부터 읽어 볼까요?');
+    render('말소리가 들려요. 문단 끝까지 읽고 필요하면 ‘다 읽었어요’를 눌러요.');
+  };
+  byId('finish-speaking').onclick = () => {
+    if (session !== recognition || submitted) return;
+    submitted = true;
+    if (coversParagraph(target, heard + interim)) {
+      recordListeningTime();
+      advanceReading();
       return;
     }
-    render('듣고 있어요. 문단 끝까지 읽어 주세요.');
+    recordListeningTime();
+    recognition.stop();
+    byId('finish-speaking').disabled = true;
+    byId('status').textContent = '읽은 내용을 확인하고 있어요.';
   };
   recognition.onerror = (event) => {
     if (session !== recognition) return;
@@ -150,8 +204,23 @@ function startReading() {
   };
   recognition.onend = () => {
     if (session !== recognition) return;
+    if (coversParagraph(target, heard + interim)) {
+      recordListeningTime();
+      advanceReading();
+      return;
+    }
     session = null;
-    render('여기서 듣기가 멈췄어요. 이어 읽거나 문단을 처음부터 다시 읽을 수 있어요.');
+    if (heard.trim() || interim.trim()) recordListeningTime();
+    heard += interim;
+    if (submitted || normalize(heard).length >= normalize(target).length * 0.80) {
+      heard = '';
+      currentParagraphMs = 0;
+      render('문단을 확인하지 못했어요. 읽기 버튼을 누르고 이 문단만 다시 읽어 주세요.');
+    } else {
+      render(heard.trim()
+        ? '듣기가 잠깐 멈췄어요. 읽기 버튼을 누르고 멈춘 곳부터 이어 읽어요.'
+        : '말소리를 확인하지 못했어요. 읽기 버튼을 누른 뒤 다시 읽어 주세요.');
+    }
   };
   try {
     recognition.start();
@@ -165,9 +234,26 @@ function startReading() {
 function renderTimer() {
   const remaining = Math.max(0, Math.ceil((rewardEnd - Date.now()) / 1000));
   byId('reward').disabled = Boolean(rewardEnd);
+  byId('read-again').disabled = remaining > 0;
   const min = Math.floor(remaining / 60);
   const sec = String(remaining % 60).padStart(2, '0');
   byId('timer').textContent = remaining ? `${min}:${sec}` : rewardEnd ? '보상 시간 끝!' : '';
+}
+
+function renderStickers() {
+  const gifts = Math.floor(stickers / STICKERS_PER_GIFT);
+  const stars = Array.from({length: STICKERS_PER_GIFT}, (_, index) =>
+    index < stickers ? '⭐' : '☆'
+  );
+  byId('stickers').textContent = stars.join(' ');
+  byId('sticker-count').textContent = `${stickers}장`;
+  const seconds = Math.floor(completedReadingMs / 1000);
+  const currentMinutes = Math.floor(currentBookMs / 60_000);
+  const bookTime = currentMinutes ? ` · 이번 책 ${currentMinutes}분` : '';
+  byId('sticker-time').textContent = `다음 스티커 진행 ${Math.floor(seconds / 60)}분 ${seconds % 60}초 / 15분${bookTime}`;
+  byId('gift-ready').hidden = gifts === 0;
+  byId('record-gift').disabled = gifts === 0;
+  byId('gift-count').textContent = gifts ? `지급할 선물 ${gifts}개 · 선물 하나에 스티커 10장 사용` : '아직 지급할 선물이 없어요.';
 }
 
 function renderDraft() {
@@ -282,6 +368,8 @@ function applyBook(next, custom) {
   customBook = custom;
   cursor = 0;
   rewardEnd = 0;
+  currentBookMs = 0;
+  currentParagraphMs = 0;
   heard = '';
   buildReading();
 }
@@ -289,6 +377,7 @@ function applyBook(next, custom) {
 byId('read').onclick = startReading;
 byId('restart-paragraph').onclick = () => {
   heard = '';
+  currentParagraphMs = 0;
   startReading();
 };
 byId('pause').onclick = () => {
@@ -300,6 +389,19 @@ byId('reward').onclick = () => {
   rewardEnd = Date.now() + minutes * 60_000;
   save();
   renderTimer();
+};
+byId('read-again').onclick = () => {
+  if (cursor !== reading.length || rewardEnd > Date.now()) return;
+  applyBook(book, customBook);
+  save();
+  render('첫 쪽부터 다시 읽을 수 있어요.');
+};
+byId('record-gift').onclick = () => {
+  if (stickers < STICKERS_PER_GIFT || !confirm('선물 1개를 지급하고 스티커 10장을 사용할까요?')) return;
+  stickers -= STICKERS_PER_GIFT;
+  save();
+  renderStickers();
+  byId('parent-status').textContent = '선물 지급을 기록했어요.';
 };
 byId('open-parent').onclick = () => {
   stopReading();
@@ -342,6 +444,12 @@ byId('builtin').onclick = () => {
   parentDialog.close();
   render('기본 동화를 처음부터 읽을 수 있어요.');
 };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session) {
+    stopReading();
+    render('다시 읽으려면 읽기 버튼을 눌러요.');
+  }
+});
 setInterval(renderTimer, 1000);
 buildReading();
 render();

@@ -7,7 +7,7 @@
 <title>책 한 걸음</title>
 <link rel="stylesheet" href="style.css">
 <script src="book.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=3" defer></script>
 </head>
 <body>
 <header class="top"><a href="./" class="brand">책 한 걸음</a><button id="open-parent" class="quiet">부모 설정</button></header>
@@ -24,6 +24,7 @@
     <div id="indicators" aria-label="문단 진행"></div>
     <p id="status" role="status" aria-live="polite"></p>
     <button id="read" class="primary">🎙 읽기 시작</button>
+    <button id="finish-speaking" class="quiet" hidden>다 읽었어요</button>
     <button id="pause" class="quiet" hidden>잠깐 쉬기</button>
     <button id="restart-paragraph" class="quiet" hidden>문단 처음부터</button>
     <small id="voice-note">읽기 버튼을 누르고 표시된 문단을 처음부터 소리 내어 읽어요.</small>
@@ -33,7 +34,15 @@
     <p id="reward-info"></p>
     <button class="primary" id="reward">보상 시간 시작</button>
     <strong id="timer" role="timer"></strong>
+    <button id="read-again" class="quiet">한 번 더 읽기</button>
     <small>이 버전은 보상 시간만 표시해요. 다른 앱의 제한은 보호자가 스크린 타임에서 관리해요.</small>
+  </section>
+  <section class="card" aria-labelledby="sticker-title">
+    <div class="row"><h2 id="sticker-title">내 독서 스티커</h2><strong id="sticker-count"></strong></div>
+    <div id="stickers" aria-hidden="true"></div>
+    <p id="sticker-time"></p>
+    <p id="gift-ready" role="status" hidden>🎁 선물을 받을 수 있어요! 보호자에게 보여 주세요.</p>
+    <small>책을 다 읽으면 이번 책의 낭독 시간이 더해져요. 15분마다 스티커 한 장, 10장마다 선물 하나예요.</small>
   </section>
 </main>
 <dialog id="parent">
@@ -51,6 +60,9 @@
   <input id="minutes" type="number" min="1" max="120" required>
   <p class="hint">새 책을 적용하거나 기본 동화로 돌아가면 독서 진행이 초기화돼요. 음성인식은 브라우저에 따라 음성을 인식 서비스로 보낼 수 있어요. 앱 자체는 녹음 파일을 저장하지 않아요.</p>
   <div class="actions"><button id="save" class="primary">저장</button><button type="button" id="builtin" class="quiet">기본 동화로 돌아가기</button></div>
+  <label for="record-gift">독서 선물</label>
+  <button type="button" id="record-gift" class="quiet">선물 지급 완료</button>
+  <small id="gift-count"></small>
   <p id="parent-status" role="status"></p>
 </form>
 </dialog>
