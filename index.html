@@ -6,12 +6,18 @@
 <meta name="theme-color" content="#183c38">
 <title>책 한 걸음</title>
 <link rel="stylesheet" href="style.css">
-<script src="book.js" defer></script>
-<script src="app.js?v=3" defer></script>
+<script src="book.js?v=4" defer></script>
+<script src="app.js?v=4" defer></script>
 </head>
 <body>
 <header class="top"><a href="./" class="brand">책 한 걸음</a><button id="open-parent" class="quiet">부모 설정</button></header>
 <main>
+  <label for="book-choice">읽을 책</label>
+  <select id="book-choice" class="quiet" style="font: inherit; padding: 9px; margin-bottom: 14px; border-radius: 10px; max-width: 100%">
+    <option value="moon">달빛 우체국</option>
+    <option value="space">우주 탐정단: 다섯 가지 비밀</option>
+    <option value="custom" hidden>등록한 책</option>
+  </select>
   <section id="cover" class="cover">
     <div class="night" aria-hidden="true"><i></i><b>✦</b><span>✧</span></div>
     <div><p class="label">오늘의 책</p><h1 id="title"></h1><p id="intro"></p></div>
@@ -48,7 +54,7 @@
 <dialog id="parent">
 <form id="parent-form">
   <div class="row"><h2>부모 설정</h2><button type="button" id="close-parent" class="quiet">닫기</button></div>
-  <p>기본 동화로 바로 시작할 수 있어요. 종이책을 등록하려면 페이지 사진을 추가해 주세요.</p>
+  <p>홈 화면에서 읽을 책을 고를 수 있어요. 종이책을 등록하려면 페이지 사진을 추가해 주세요.</p>
   <label for="photos">책 페이지 사진 <small>찍은 사진을 한 장씩 또는 여러 장 선택</small></label>
   <input id="photos" type="file" accept="image/*" multiple>
   <p id="ocr-status" role="status"></p>

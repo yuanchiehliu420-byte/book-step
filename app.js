@@ -17,7 +17,11 @@ function loadState() {
 }
 
 const restored = loadState();
-let book = restored.book || DEFAULT_BOOK;
+const builtInBooks = {moon: DEFAULT_BOOK, space: SPACE_BOOK};
+let registeredBook = restored.registeredBook || restored.book || null;
+let bookId = restored.bookId || (registeredBook ? 'custom' : 'moon');
+const bookProgress = restored.bookProgress || {};
+let book = bookId === 'custom' ? registeredBook : builtInBooks[bookId];
 let minutes = restored.minutes || 20;
 let cursor = restored.cursor || 0;
 let rewardEnd = restored.rewardEnd || 0;
@@ -25,7 +29,7 @@ let stickers = restored.stickers || 0;
 let completedReadingMs = restored.completedReadingMs || 0;
 let currentBookMs = restored.currentBookMs || 0;
 let currentParagraphMs = 0;
-let customBook = Boolean(restored.book);
+let customBook = bookId === 'custom';
 let reading = [];
 let session = null;
 let heard = '';
@@ -35,7 +39,7 @@ let importing = false;
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      book: customBook ? book : null, minutes, cursor, rewardEnd,
+      registeredBook, bookId, bookProgress, minutes, cursor, rewardEnd,
       stickers, completedReadingMs, currentBookMs
     }));
   } catch {
@@ -53,6 +57,12 @@ function buildReading() {
 function render(message = '') {
   const current = reading[cursor];
   const complete = !current;
+  const bookChoice = byId('book-choice');
+  const customOption = bookChoice.options[2];
+  customOption.hidden = !registeredBook;
+  customOption.disabled = !registeredBook;
+  customOption.textContent = registeredBook?.title || '등록한 책';
+  bookChoice.value = bookId;
   byId('title').textContent = book.title;
   byId('intro').textContent = book.intro || '한 문단씩 읽고 마지막 쪽까지 가 보세요.';
   byId('progress').max = reading.length;
@@ -374,6 +384,24 @@ function applyBook(next, custom) {
   buildReading();
 }
 
+function switchBook(nextId) {
+  if (nextId === bookId) return;
+  const nextBook = nextId === 'custom' ? registeredBook : builtInBooks[nextId];
+  if (!nextBook) return;
+  stopReading();
+  bookProgress[bookId] = {cursor, rewardEnd, currentBookMs};
+  bookId = nextId;
+  applyBook(nextBook, nextId === 'custom');
+  const progress = bookProgress[nextId];
+  if (progress) {
+    ({cursor, rewardEnd, currentBookMs} = progress);
+    buildReading();
+  }
+  save();
+  render();
+}
+
+byId('book-choice').onchange = (event) => switchBook(event.target.value);
 byId('read').onclick = startReading;
 byId('restart-paragraph').onclick = () => {
   heard = '';
@@ -406,8 +434,8 @@ byId('record-gift').onclick = () => {
 byId('open-parent').onclick = () => {
   stopReading();
   render();
-  draftPages = customBook ? book.pages.map((page) => page.paragraphs.join('\n\n')) : [];
-  byId('book-title').value = customBook ? book.title : '우리 집 책';
+  draftPages = registeredBook ? registeredBook.pages.map((page) => page.paragraphs.join('\n\n')) : [];
+  byId('book-title').value = registeredBook?.title || '우리 집 책';
   byId('minutes').value = minutes;
   byId('ocr-status').textContent = '';
   byId('parent-status').textContent = '';
@@ -429,20 +457,22 @@ byId('parent-form').onsubmit = (event) => {
   minutes = Number(byId('minutes').value);
   if (pages.length) {
     const nextTitle = byId('book-title').value.trim() || '우리 집 책';
-    const changed = !customBook || nextTitle !== book.title ||
-      JSON.stringify(pages.map((page) => page.paragraphs)) !== JSON.stringify(book.pages.map((page) => page.paragraphs));
-    if (changed) applyBook({title: nextTitle, pages}, true);
+    const changed = !registeredBook || nextTitle !== registeredBook.title ||
+      JSON.stringify(pages.map((page) => page.paragraphs)) !== JSON.stringify(registeredBook.pages.map((page) => page.paragraphs));
+    if (changed) {
+      registeredBook = {title: nextTitle, pages};
+      delete bookProgress.custom;
+      if (customBook) applyBook(registeredBook, true);
+      else switchBook('custom');
+    }
   }
   save();
   parentDialog.close();
   render('설정을 저장했어요.');
 };
 byId('builtin').onclick = () => {
-  if (!confirm('기본 동화로 돌아가고 읽기 진행을 처음부터 시작할까요?')) return;
-  applyBook(DEFAULT_BOOK, false);
-  save();
+  switchBook('moon');
   parentDialog.close();
-  render('기본 동화를 처음부터 읽을 수 있어요.');
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) {
