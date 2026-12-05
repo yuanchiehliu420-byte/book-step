@@ -17,7 +17,7 @@ function loadState() {
 }
 
 const restored = loadState();
-const builtInBooks = {moon: DEFAULT_BOOK, space: SPACE_BOOK};
+const builtInBooks = {moon: DEFAULT_BOOK, space: SPACE_BOOK, osvaldo: OSVALDO_BOOK};
 let registeredBook = restored.registeredBook || restored.book || null;
 let bookId = restored.bookId || (registeredBook ? 'custom' : 'moon');
 const bookProgress = restored.bookProgress || {};
@@ -58,7 +58,7 @@ function render(message = '') {
   const current = reading[cursor];
   const complete = !current;
   const bookChoice = byId('book-choice');
-  const customOption = bookChoice.options[2];
+  const customOption = bookChoice.querySelector('option[value="custom"]');
   customOption.hidden = !registeredBook;
   customOption.disabled = !registeredBook;
   customOption.textContent = registeredBook?.title || '등록한 책';
