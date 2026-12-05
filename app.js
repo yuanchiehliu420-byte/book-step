@@ -63,6 +63,7 @@ function render(message = '') {
   byId('previous-page').disabled = pageIndex === 0;
   byId('next-page').disabled = pageIndex === book.pages.length - 1;
   byId('return-to-reading').hidden = !browsing;
+  byId('reset-reading').disabled = cursor === 0 && !session && !heard && !browsing;
   const bookChoice = byId('book-choice');
   const customOption = bookChoice.querySelector('option[value="custom"]');
   customOption.hidden = !registeredBook;
@@ -439,6 +440,13 @@ byId('reward').onclick = () => {
   rewardEnd = Date.now() + minutes * 60_000;
   save();
   renderTimer();
+};
+byId('reset-reading').onclick = () => {
+  if (!confirm('이 책의 낭독 진도와 이번 읽기 시간을 초기화할까요? 모은 스티커는 유지돼요.')) return;
+  stopReading();
+  applyBook(book, customBook);
+  save();
+  render('첫 쪽 첫 문단부터 다시 읽을 수 있어요.');
 };
 byId('read-again').onclick = () => {
   if (cursor !== reading.length || rewardEnd > Date.now()) return;
