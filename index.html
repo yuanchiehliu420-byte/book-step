@@ -7,7 +7,7 @@
 <title>책 한 걸음</title>
 <link rel="stylesheet" href="style.css">
 <script src="book.js?v=5" defer></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </head>
 <body>
 <header class="top"><a href="./" class="brand">책 한 걸음</a><button id="open-parent" class="quiet">부모 설정</button></header>
@@ -26,6 +26,11 @@
   <section class="card" aria-label="독서 진행">
     <div class="row"><strong id="page-label"></strong><span id="paragraph-label"></span></div>
     <progress id="progress"></progress>
+    <nav class="row" aria-label="책장 넘기기">
+      <button id="previous-page" class="quiet" type="button">이전 쪽</button>
+      <button id="next-page" class="quiet" type="button">다음 쪽</button>
+    </nav>
+    <p><button id="return-to-reading" class="primary" type="button" hidden>낭독하던 곳으로</button></p>
     <p id="page-title" class="label"></p>
     <article id="paragraph"></article>
     <div id="indicators" aria-label="문단 진행"></div>

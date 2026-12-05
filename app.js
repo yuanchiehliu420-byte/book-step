@@ -24,6 +24,7 @@ const bookProgress = restored.bookProgress || {};
 let book = bookId === 'custom' ? registeredBook : builtInBooks[bookId];
 let minutes = restored.minutes || 20;
 let cursor = restored.cursor || 0;
+let viewedPage = null;
 let rewardEnd = restored.rewardEnd || 0;
 let stickers = restored.stickers || 0;
 let completedReadingMs = restored.completedReadingMs || 0;
@@ -57,6 +58,11 @@ function buildReading() {
 function render(message = '') {
   const current = reading[cursor];
   const complete = !current;
+  const browsing = viewedPage !== null;
+  const pageIndex = viewedPage ?? current?.pageIndex ?? book.pages.length - 1;
+  byId('previous-page').disabled = pageIndex === 0;
+  byId('next-page').disabled = pageIndex === book.pages.length - 1;
+  byId('return-to-reading').hidden = !browsing;
   const bookChoice = byId('book-choice');
   const customOption = bookChoice.querySelector('option[value="custom"]');
   customOption.hidden = !registeredBook;
@@ -67,29 +73,29 @@ function render(message = '') {
   byId('intro').textContent = book.intro || '한 문단씩 읽고 마지막 쪽까지 가 보세요.';
   byId('progress').max = reading.length;
   byId('progress').value = cursor;
-  byId('page-label').textContent = complete ? '읽기 완료' : `${current.pageIndex + 1} / ${book.pages.length}쪽`;
-  const page = current && book.pages[current.pageIndex];
+  byId('page-label').textContent = complete && !browsing ? '읽기 완료' : `${pageIndex + 1} / ${book.pages.length}쪽`;
+  const page = browsing || current ? book.pages[pageIndex] : null;
   byId('page-title').textContent = page?.title || '';
-  byId('paragraph-label').textContent = page ? `${current.index + 1} / ${page.paragraphs.length} 문단` : '';
-  byId('paragraph').textContent = current?.text || '마지막 문단까지 읽었어요.';
-  byId('indicators').replaceChildren(...(page?.paragraphs || []).map((_, index) => {
+  byId('paragraph-label').textContent = browsing ? '책장 보기' : page ? `${current.index + 1} / ${page.paragraphs.length} 문단` : '';
+  byId('paragraph').textContent = browsing ? page.paragraphs.join('\n\n') : current?.text || '마지막 문단까지 읽었어요.';
+  byId('indicators').replaceChildren(...(browsing ? [] : page?.paragraphs || []).map((_, index) => {
     const dot = document.createElement('span');
     dot.className = 'dot' + (index < current.index ? ' done' : index === current.index ? ' active' : '');
     dot.setAttribute('aria-hidden', 'true');
     return dot;
   }));
-  byId('read').hidden = complete;
+  byId('read').hidden = complete || browsing;
   byId('read').disabled = Boolean(session) || !SpeechRecognition;
   byId('pause').hidden = !session;
   byId('finish-speaking').hidden = !session;
   byId('finish-speaking').disabled = false;
-  byId('restart-paragraph').hidden = complete || Boolean(session) || !heard;
-  byId('voice-note').hidden = complete;
+  byId('restart-paragraph').hidden = complete || browsing || Boolean(session) || !heard;
+  byId('voice-note').hidden = complete || browsing;
   byId('finish').hidden = !complete;
   byId('reward-info').textContent = `${minutes}분 보상 시간을 받을 수 있어요.`;
   byId('status').textContent = message || (storageUnavailable
     ? '이 브라우저에서는 창을 닫으면 진행이 저장되지 않을 수 있어요.'
-    : current && !SpeechRecognition ? '이 브라우저에서는 음성인식을 사용할 수 없어요. Safari 또는 Chrome으로 열어 주세요.' : '');
+    : !browsing && current && !SpeechRecognition ? '이 브라우저에서는 음성인식을 사용할 수 없어요. Safari 또는 Chrome으로 열어 주세요.' : '');
   renderTimer();
   renderStickers();
 }
@@ -377,6 +383,7 @@ function applyBook(next, custom) {
   book = next;
   customBook = custom;
   cursor = 0;
+  viewedPage = null;
   rewardEnd = 0;
   currentBookMs = 0;
   currentParagraphMs = 0;
@@ -402,6 +409,21 @@ function switchBook(nextId) {
 }
 
 byId('book-choice').onchange = (event) => switchBook(event.target.value);
+function turnPage(direction) {
+  const currentPage = viewedPage ?? reading[cursor]?.pageIndex ?? book.pages.length - 1;
+  const nextPage = currentPage + direction;
+  if (nextPage < 0 || nextPage >= book.pages.length) return;
+  stopReading();
+  viewedPage = nextPage;
+  render();
+}
+
+byId('previous-page').onclick = () => turnPage(-1);
+byId('next-page').onclick = () => turnPage(1);
+byId('return-to-reading').onclick = () => {
+  viewedPage = null;
+  render();
+};
 byId('read').onclick = startReading;
 byId('restart-paragraph').onclick = () => {
   heard = '';
